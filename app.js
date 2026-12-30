@@ -65,7 +65,7 @@ let tab='heute', cur=today(), seen=today(), tag='', undo=null;
 
 function plate(frac,inner){ // Teller mit Rand als Fortschrittsring
   const r=88,u=2*Math.PI*r,f=clamp(frac,0,1);
-  return `<div class="plate"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="97" fill="#fff"/><circle cx="100" cy="100" r="${r}" fill="none" stroke="#f0dbe5" stroke-width="13"/><circle id="ring" cx="100" cy="100" r="${r}" fill="none" stroke="#ffc93c" stroke-width="13" stroke-linecap="${f>0?'round':'butt'}" stroke-dasharray="${f*u} ${u}" transform="rotate(-90 100 100)"/><circle cx="100" cy="100" r="70" fill="#fff" stroke="#ecdbe3"/></svg><div style="color:#2a0a1a">${inner}</div></div>`;
+  return `<div class="plate"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="97" fill="#fff"/><circle cx="100" cy="100" r="${r}" fill="none" stroke="#d8efdd" stroke-width="13"/><circle id="ring" cx="100" cy="100" r="${r}" fill="none" stroke="#ff9a3d" stroke-width="13" stroke-linecap="${f>0?'round':'butt'}" stroke-dasharray="${f*u} ${u}" transform="rotate(-90 100 100)"/><circle cx="100" cy="100" r="70" fill="#fff" stroke="#d9e9dd"/></svg><div style="color:#17301f">${inner}</div></div>`;
 }
 function render(){
   $('#tabs').hidden=!S.profile; $('#tabs').style.display=S.profile?'':'none';
@@ -80,7 +80,7 @@ function heute(){
   const g=plan(cur),s=sum(cur),x=day(cur),left=g.kcal-s.kcal,sc=score(cur),st=streak();
   const mac=(l,v,z)=>`<div><small>${l}</small><br><span class="num">${num(v)} / ${num(z)} g</span><div class="bar"><i style="width:${clamp(v/z*100,0,100)}%"></i></div></div>`;
   return `<section class="hero"><div class="row between">${ib('day','l','Tag zurück','data-v="-1"','')}<h1 style="font-size:24px;text-align:center">${dayName(cur)}</h1>${cur<today()?ib('day','r','Tag vor','data-v="1"',''):'<span class="ico" style="visibility:hidden"></span>'}</div>
-  ${plate(s.kcal/g.kcal,`<b ${left<-.5?'style="color:#c2183f"':''}>${sign(left)}</b><span>${left<-.5?'kcal über dem Limit':'kcal übrig'}</span><small style="color:#75576a">${num(s.kcal)} von ${num(g.kcal)}</small>`)}
+  ${plate(s.kcal/g.kcal,`<b ${left<-.5?'style="color:#d0342c"':''}>${sign(left)}</b><span>${left<-.5?'kcal über dem Limit':'kcal übrig'}</span><small style="color:#526b5a">${num(s.kcal)} von ${num(g.kcal)}</small>`)}
   <button class="sum" data-a="math"><span><b>${num(g.base)}</b>Grundbedarf</span><span><b>+${num(g.sport)}</b>Sport</span><span><b>${g.def>=0?'−':'+'}${num(Math.abs(g.def))}</b>${g.def>=0?'Defizit':'Aufbau'}</span><span><b>${num(g.kcal)}</b>Limit</span></button>${g.held?`<p class="dim" style="margin-top:8px">Mit dem vollen Defizit lägst du unter ${num(g.least)} kcal. Das Limit bleibt deshalb dort stehen.</p>`:''}
   <div class="mac">${mac('Eiweiß',s.p,g.p)}${mac('Kohlenhydrate',s.c,g.c)}${mac('Fett',s.f,g.f)}</div></section>
   <section class="sec" style="padding-top:8px">${sayBox()}${MEALS.map((m,i)=>{const l=x.meals.filter(e=>e.meal===i),k=l.reduce((a,e)=>a+e.kcal,0),y=day(shift(cur,-1)).meals.some(e=>e.meal===i);
@@ -102,9 +102,9 @@ function fasten(){
   if(goals().care)return `<section class="hero"><h1>Fasten</h1></section><section class="sec"><h2>Der Timer ist für dich ausgeschaltet</h2><p style="margin-top:8px">Bei deinen Angaben sollte Fasten vorher ärztlich besprochen werden. Alles andere in der App kannst du normal nutzen.</p></section>`;
   const f=S.fast,last=[...S.fasts].sort((a,b)=>b.end-a.end)[0];
   let top;
-  if(f){const n=fastNow();top=`${plate(n.frac,`<small style="color:#75576a" id="fl">${n.done?'Ziel erreicht, seit':'Du fastest seit'}</small><b id="ft">${dur(n.t)}</b><span id="fr"></span>`)}
+  if(f){const n=fastNow();top=`${plate(n.frac,`<small style="color:#526b5a" id="fl">${n.done?'Ziel erreicht, seit':'Du fastest seit'}</small><b id="ft">${dur(n.t)}</b><span id="fr"></span>`)}
    <div class="row between" style="margin:12px 0 18px"><button data-a="fastStart" style="text-align:left"><small>Beginn, zum Ändern tippen</small><br>${when(f.start)}</button><div style="text-align:right"><small>Ziel ${f.goal} Stunden</small><br>${when(f.start+f.goal*HOUR)}</div></div><button class="btn y" data-a="fastEnd">Fasten beenden</button>`}
-  else{const w=last&&last.end+(24-S.plan)*HOUR,o=w>Date.now();top=`${plate(o?1-(w-Date.now())/((24-S.plan)*HOUR):0,`<small style="color:#75576a">${o?'Essensfenster noch':'Bereit für'}</small><b id="ew">${o?dur(w-Date.now()):S.plan+':'+(24-S.plan)}</b><span>${o?'bis '+when(w):'Stunden fasten und essen'}</span>`)}<div style="height:18px"></div><button class="btn y" data-a="fastGo">Fasten starten</button>`}
+  else{const w=last&&last.end+(24-S.plan)*HOUR,o=w>Date.now();top=`${plate(o?1-(w-Date.now())/((24-S.plan)*HOUR):0,`<small style="color:#526b5a">${o?'Essensfenster noch':'Bereit für'}</small><b id="ew">${o?dur(w-Date.now()):S.plan+':'+(24-S.plan)}</b><span>${o?'bis '+when(w):'Stunden fasten und essen'}</span>`)}<div style="height:18px"></div><button class="btn y" data-a="fastGo">Fasten starten</button>`}
   const h=f?(Date.now()-f.start)/HOUR:-1;
   return `<section class="hero"><h1>Fasten</h1>${top}</section>
   <section class="sec"><h2>Dein Plan</h2><div class="list">${PLANS.map(([p,t])=>`<button class="item" data-a="fplan" data-v="${p}" aria-pressed="${p===S.plan}"><span class="grow"><b>${p}:${24-p}</b><small>${t}</small></span>${p===S.plan?'<span class="lk">Aktiv</span>':''}</button>`).join('')}</div></section>
@@ -208,7 +208,7 @@ function putWeight(d,k){S.weights=S.weights.filter(w=>w.d!==d).concat({d,kg:k}).
 function open(title,html){stopCam();$('#sheetBody').innerHTML=`<div class="top"><h2>${title}</h2>${ib('close','x','Schließen')}</div>${html}`;const s=$('#sheet');if(!s.open)s.showModal();s.scrollTop=0}
 function close(){stopCam();if($('#sheet').open)$('#sheet').close()}
 $('#sheet').addEventListener('close',()=>stopCam());
-$('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')close()});
+$('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet'&&!e.target.dataset.busy)close()});
 let tt;function toast(t,u){undo=u||null;$('#toast').innerHTML=`<span>${esc(t)}</span>${u?'<button data-a="undo">Rückgängig</button>':''}`;$('#toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('#toast').classList.remove('on'),5000)}
 function change(t,fn){const b=JSON.stringify(S);fn();save();close();render();toast(t,()=>{S=JSON.parse(b);save();render()})}
 
@@ -275,7 +275,7 @@ function rate(){const e=$('#fRate');if(!e)return;const d=val($('#fDef').value),a
 
 /* ---------- Barcode ---------- */
 let stream=null,scanId=0;
-function stopCam(){scanId++;stream?.getTracks().forEach(t=>t.stop());stream=null}
+function stopCam(){scanId++;delete $('#sheet').dataset.busy;stream?.getTracks().forEach(t=>t.stop());stream=null}
 let libP;function zx(){return libP??=new Promise((ok,no)=>{const s=document.createElement('script');s.src='lib/zxing.js';s.onload=()=>{ZXingWASM.prepareZXingModule({overrides:{locateFile:(p,x)=>p.endsWith('.wasm')?new URL('lib/'+p,document.baseURI).href:x+p}});ok(ZXingWASM)};s.onerror=()=>{libP=null;no(Error('lib'))};document.head.append(s)})}
 const OPT={formats:['EAN13','EAN8','UPCA','UPCE'],tryHarder:true,maxNumberOfSymbols:1};
 async function scan(){

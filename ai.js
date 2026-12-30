@@ -4,14 +4,20 @@ const GKEY='satt.gemini', GAPI='https://generativelanguage.googleapis.com/v1beta
 let gem={key:'',model:''}, aiItems=[], dishes=[];
 try{gem={...gem,...JSON.parse(localStorage.getItem(GKEY)||'{}')}}catch{}
 const gemSave=()=>{try{gem.key?localStorage.setItem(GKEY,JSON.stringify(gem)):localStorage.removeItem(GKEY)}catch{toast('Der Schlüssel konnte nicht gespeichert werden.')}};
-class AiError extends Error{constructor(t,next){super(t);this.next=next}}
+class AiError extends Error{constructor(t,next,net){super(t);this.next=next;this.net=net}}
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
 
 async function gcall(path,body,key=gem.key){
-  const c=new AbortController,t=setTimeout(()=>c.abort(),60000);let r,d;
+  const c=new AbortController,t=setTimeout(()=>c.abort(),body?35000:20000);let r,d;
   try{r=await fetch(GAPI+path,{method:body?'POST':'GET',signal:c.signal,headers:{'x-goog-api-key':key,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});d=await r.json().catch(()=>({}))}
-  catch{throw new AiError(c.signal.aborted?'Gemini hat zu lange gebraucht. Versuch es noch einmal.':'Keine Verbindung zu Gemini. Prüfe dein Internet.')}
+  catch{ // Bei Überlastung (503) fehlen Googles Antwort die CORS-Angaben, der Browser meldet dann nur einen Netzfehler
+    if(c.signal.aborted)throw new AiError('Gemini hat zu lange gebraucht. Versuch es noch einmal.',!!body);
+    throw new AiError(body?'Gemini ist gerade überlastet. Dein Internet funktioniert. Versuch es in ein paar Minuten noch einmal.':'Keine Verbindung zu Gemini. Prüfe dein Internet.',!!body,true)}
   finally{clearTimeout(t)}
   if(r.ok)return d;
+  try{fail(r,d)}catch(e){e.code=r.status;throw e}
+}
+function fail(r,d){
   const m=JSON.stringify(d.error||'');
   if(/API_KEY_INVALID|API key not valid|API key expired/i.test(m)||r.status===401)throw new AiError('Der Schlüssel wird nicht akzeptiert. Prüfe ihn im Profil unter Foto-KI.');
   if(r.status===429)throw new AiError('Das kostenlose Limit ist gerade erreicht. Versuch es später noch einmal.',true);
@@ -25,24 +31,29 @@ async function gmodels(key=gem.key){
   const d=await gcall('models?pageSize=1000',null,key);
   return(d.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>/^models\/(gemini-(\d+(?:\.\d+)?)-flash(-lite)?)$/.exec(m.name)).filter(Boolean).sort((a,b)=>!!a[3]-!!b[3]||b[2]-a[2]).map(m=>m[1]);
 }
+// Bestes Modell, dann das kleine als Ausweichmodell (oft weniger ausgelastet), dann ältere
+const order=l=>{const lite=l.filter(m=>m.endsWith('-lite')),f=l.filter(m=>!m.endsWith('-lite'));return[f[0],lite[0],...f.slice(1),...lite.slice(1)].filter(Boolean)};
 async function ask(parts){
   const body={contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json'}};
-  let list=gem.model?[gem.model]:[],more=false,last;
+  const slim={...body,generationConfig:{...body.generationConfig,thinkingConfig:{thinkingLevel:'low'}}}; // kürzer nachdenken, schneller antworten
+  let list=gem.model?[gem.model]:[],more=false,last,log=[];
   for(let i=0;i<5;i++){
-    if(i>=list.length){if(more)break;more=true;list=list.concat((await gmodels()).filter(m=>!list.includes(m)));if(i>=list.length)break}
+    if(i>=list.length){if(more)break;more=true;list=list.concat(order(await gmodels()).filter(m=>!list.includes(m)));if(i>=list.length)break}
     try{
-      const d=await gcall('models/'+list[i]+':generateContent',body),c=d.candidates?.[0],t=(c?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');
+      if(i&&$('#aiW'))$('#aiW').textContent='Google ist langsam, ich versuche ein anderes Modell.';
+      const path='models/'+list[i]+':generateContent',d=await gcall(path,slim).catch(async e=>{if(e.code===400)return gcall(path,body);if(!e.net)throw e;await pause(1500);return gcall(path,slim)}),c=d.candidates?.[0],t=(c?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');
       const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new AiError(d.promptFeedback?.blockReason?'Gemini wollte dieses Bild nicht auswerten.':'Gemini hat keine brauchbare Antwort geliefert. Versuch es noch einmal.');
       let o;try{o=JSON.parse(t.slice(a,b+1))}catch{throw new AiError('Gemini hat keine brauchbare Antwort geliefert. Versuch es noch einmal.')}
-      if(gem.model!==list[i]){gem.model=list[i];gemSave()}return o;
-    }catch(e){last=e;if(!e.next)throw e}
+      if(gem.model!==list[i]&&!list[i].endsWith('-lite')){gem.model=list[i];gemSave()}return o;
+    }catch(e){last=e;if(!e.next)throw e;log.push(list[i].replace('gemini-','')+': '+(e.net?'Netz':e.code||'Zeit'))}
   }
+  if(last&&log.length)last.message+=' (Versucht: '+log.join(', ')+')';
   throw last||new AiError('Für deinen Schlüssel ist kein passendes Gemini-Modell verfügbar.');
 }
 // Verkleinern spart Daten und entfernt Aufnahmeort und andere Metadaten.
 async function shrink(file){
   const u=URL.createObjectURL(file);
-  try{const i=new Image;i.src=u;await i.decode();const f=Math.min(1,1280/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(i.naturalWidth*f);c.height=Math.round(i.naturalHeight*f);c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.82)}
+  try{const i=new Image;await new Promise((ok,no)=>{i.onload=ok;i.onerror=no;setTimeout(no,15000);i.src=u});const f=Math.min(1,1024/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(i.naturalWidth*f);c.height=Math.round(i.naturalHeight*f);c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.78)}
   catch{throw new AiError('Das Bild lässt sich nicht öffnen.')}finally{URL.revokeObjectURL(u)}
 }
 const imgPart=u=>({inline_data:{mime_type:'image/jpeg',data:u.split(',')[1]}});
@@ -67,7 +78,8 @@ function keySheet(){
   <p class="note">Er bleibt auf diesem iPhone und steht nicht in deiner Sicherung. Aktiviere bei Google keine Abrechnung, dann kann nichts kosten. Nutzen andere in der EU deine App, verlangt Google den Bezahltarif.</p>`);
 }
 async function run(job){ // Ein Lauf endet, sobald der Dialog geschlossen oder gewechselt wird
-  open('Gemini schätzt …','<p class="note" role="status">Das dauert meist ein paar Sekunden.</p>');const me=scanId;
+  open('Gemini schätzt …','<div class="big" id="aiT">0 s</div><p class="note" role="status" id="aiW">Das dauert meist 5 bis 20 Sekunden. Lass die App so lange offen.</p><button class="btn s" data-a="close" style="margin-top:14px">Abbrechen</button>');const me=scanId,t0=Date.now();$('#sheet').dataset.busy=1;
+  const iv=setInterval(()=>{if(me!==scanId)return clearInterval(iv);const e=$('#aiT');if(e)e.textContent=Math.round((Date.now()-t0)/1000)+' s'},1000);
   try{const done=await job();if(me===scanId&&$('#sheet').open)done()}
   catch(e){if(me!==scanId||!$('#sheet').open)return;open('Das hat nicht geklappt',`<p>${esc(e instanceof AiError?e.message:'Unerwarteter Fehler. Versuch es noch einmal.')}</p><button class="btn" data-a="ai" style="margin-top:14px">Zurück</button><button class="btn s" data-a="quick" style="margin-top:10px">Kalorien selbst eintragen</button>`)}
 }
